@@ -1,7 +1,7 @@
 {
   "uuid": "touchpad-gesture-macros@gnpaone.github.io",
   "name": "Touchpad Gesture Macros",
-  "description": "Touchpad edge swipes, double-tap macros, and recordable single-finger gestures for various functions.",
+  "description": "Touchpad edge swipes, double-tap macros, and recordable single-finger gestures for various functions. Uses a local Python helper (python-evdev) for low-level touchpad event handling.",
   "url": "https://github.com/gnpaone/touchpad-gesture-macros",
   "gettext-domain": "touchpad-gesture-macros@gnpaone.github.io",
   "settings-schema": "org.gnome.shell.extensions.touchpad-gesture-macros",
@@ -13,5 +13,5 @@
     "50",
     "51"
   ],
-  "version-name": "1.0"
+  "version-name": "1.1"
 }
