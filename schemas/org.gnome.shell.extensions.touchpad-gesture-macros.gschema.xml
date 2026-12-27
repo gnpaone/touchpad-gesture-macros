@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.touchpad-gesture-macros" path="/org/gnome/shell/extensions/touchpad-gesture-macros/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enable extension</summary>
+      <description>Master toggle for touchpad edge controls, top macros, and interior gestures.</description>
+    </key>
+
+    <key name="modifier-key" type="s">
+      <default>'left_ctrl'</default>
+      <summary>Required modifier key</summary>
+      <description>Modifier preset ID or 'custom' for custom-modifier-keycode.</description>
+    </key>
+
+    <key name="custom-modifier-keycode" type="i">
+      <default>29</default>
+      <summary>Custom modifier evdev keycode</summary>
+      <description>Linux evdev keycode used when modifier-key is set to 'custom' (29 = KEY_LEFTCTRL).</description>
+    </key>
+
+    <key name="touchpad-device-path" type="s">
+      <default>''</default>
+      <summary>Preferred touchpad device path</summary>
+      <description>Empty string for automatic detection, or an explicit /dev/input/eventX path.</description>
+    </key>
+
+    <key name="show-osd" type="b">
+      <default>true</default>
+      <summary>Show native GNOME OSD feedback</summary>
+    </key>
+
+    <key name="show-hud-toast" type="b">
+      <default>true</default>
+      <summary>Show action toast pill</summary>
+    </key>
+
+    <key name="show-panel-indicator" type="b">
+      <default>true</default>
+      <summary>Show top panel indicator</summary>
+    </key>
+
+    <key name="tap-max-ms" type="i">
+      <default>230</default>
+      <summary>Maximum tap duration (ms)</summary>
+    </key>
+
+    <key name="double-tap-ms" type="i">
+      <default>360</default>
+      <summary>Double-tap window (ms)</summary>
+    </key>
+
+    <key name="tap-max-move" type="d">
+      <default>0.045</default>
+      <summary>Maximum tap movement (normalized)</summary>
+    </key>
+
+    <key name="swipe-step" type="d">
+      <default>0.032</default>
+      <summary>Swipe step distance (normalized)</summary>
+    </key>
+
+    <key name="volume-step" type="d">
+      <default>0.03</default>
+      <summary>Volume step fraction</summary>
+    </key>
+
+    <key name="brightness-step" type="d">
+      <default>0.03</default>
+      <summary>Brightness step fraction</summary>
+    </key>
+
+    <key name="seek-seconds" type="i">
+      <default>5</default>
+      <summary>Media seek seconds per step</summary>
+    </key>
+
+    <key name="grab-on-edge" type="b">
+      <default>true</default>
+      <summary>Freeze cursor on edge touches</summary>
+    </key>
+
+    <key name="left-edge-config" type="s">
+      <default>'{}'</default>
+      <summary>Left edge configuration JSON</summary>
+    </key>
+
+    <key name="right-edge-config" type="s">
+      <default>'{}'</default>
+      <summary>Right edge configuration JSON</summary>
+    </key>
+
+    <key name="bottom-edge-config" type="s">
+      <default>'{}'</default>
+      <summary>Bottom edge configuration JSON</summary>
+    </key>
+
+    <key name="top-edge-config" type="s">
+      <default>'{}'</default>
+      <summary>Top edge macro slots configuration JSON</summary>
+    </key>
+
+    <key name="gestures-enabled" type="b">
+      <default>true</default>
+      <summary>Enable interior single-finger gestures</summary>
+    </key>
+
+    <key name="gesture-grab-interior" type="b">
+      <default>true</default>
+      <summary>Freeze cursor during interior gestures</summary>
+    </key>
+
+    <key name="gesture-min-length" type="d">
+      <default>0.16</default>
+      <summary>Minimum gesture stroke length</summary>
+    </key>
+
+    <key name="gesture-match-threshold" type="d">
+      <default>0.74</default>
+      <summary>Gesture match confidence threshold</summary>
+    </key>
+
+    <key name="gestures-json" type="s">
+      <default>'[]'</default>
+      <summary>Saved custom gestures JSON</summary>
+    </key>
+
+    <key name="gestures-initialized" type="b">
+      <default>false</default>
+      <summary>Internal flag tracking initial load from default.json</summary>
+    </key>
+  </schema>
+</schemalist>

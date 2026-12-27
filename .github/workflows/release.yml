@@ -1,0 +1,77 @@
+name: Release and Upload to EGO
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            gnome-shell \
+            libglib2.0-dev-bin \
+            make \
+            python3 \
+            python3-evdev
+
+      - name: Validate, test, and pack extension
+        run: |
+          make check
+          make test
+          make build
+
+      - name: Run Shexli on packed extension
+        uses: stuarthayhurst/shexli-github-action@v1
+        with:
+          path: touchpad-gesture-macros@gnpaone.github.io.shell-extension.zip
+          acceptable-warning-threshold: 0
+          ignored-checks: 'EGO-M-004'
+
+      - name: Upload extension artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension-zip
+          path: "*.shell-extension.zip"
+
+      - name: Upload to extensions.gnome.org
+        uses: murar8/gnome-extensions-action@0.1.1
+        with:
+          source-dir: .
+          force: true
+          extra-source: |
+            lib
+            shared
+            ui
+            helper
+          username: ${{ secrets.EGO_USERNAME }}
+          password: ${{ secrets.EGO_PASSWORD }}
+          accept-tos: true
+
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: extension-zip
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: "*.shell-extension.zip"
+          generate_release_notes: true

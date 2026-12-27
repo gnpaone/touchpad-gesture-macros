@@ -1,0 +1,9 @@
+*.zip
+tests/__pycache__/
+locale/
+schemas/gschemas.compiled
+node_modules/
+package-lock.json
+.vscode/
+.idea/
+.DS_Store

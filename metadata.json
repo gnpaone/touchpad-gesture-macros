@@ -1,0 +1,17 @@
+{
+  "uuid": "touchpad-gesture-macros@gnpaone.github.io",
+  "name": "Touchpad Gesture Macros",
+  "description": "Modifier-gated touchpad edge swipes, double-tap macros (left/right/bottom + 1–5 customizable top slots), and recordable single-finger interior gestures for audio, brightness, media seeking, keyboard combos, mouse actions, apps, and system controls.",
+  "url": "https://github.com/gnpaone/touchpad-gesture-macros",
+  "gettext-domain": "touchpad-gesture-macros@gnpaone.github.io",
+  "settings-schema": "org.gnome.shell.extensions.touchpad-gesture-macros",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version-name": "1.0"
+}

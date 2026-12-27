@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches: '**'
+
+jobs:
+  validate-and-pack:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install packaging, lint, and Python test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            gnome-shell \
+            libglib2.0-dev-bin \
+            make \
+            python3 \
+            python3-evdev \
+            shellcheck
+
+      - name: Check metadata, default.json, GSettings schema, Python, and JS syntax
+        run: make check
+
+      - name: Run Python unit tests
+        run: make test
+
+      - name: Run shellcheck on shell scripts
+        run: find . -type f -name "*.sh" -not -path "./node_modules/*" | xargs shellcheck
+
+      - name: Setup Node.js and run ESLint
+        uses: actions/setup-node@v7
+        with:
+          node-version: "latest"
+
+      - name: Install ESLint and lint
+        run: |
+          npm install --no-package-lock
+          npm run lint
+
+      - name: Pack extension bundle
+        run: make build
+
+      - name: Inspect and verify packed archive
+        run: |
+          unzip -l *.shell-extension.zip
+          unzip -l *.shell-extension.zip | grep -q "shared/default.json"
+          ! unzip -l *.shell-extension.zip | grep -q "__pycache__"
+
+      - name: Run Shexli on packed extension
+        uses: stuarthayhurst/shexli-github-action@v1
+        with:
+          path: touchpad-gesture-macros@gnpaone.github.io.shell-extension.zip
+          acceptable-warning-threshold: 0
+          ignored-checks: 'EGO-M-004'
+
+      - name: Upload extension zip artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: touchpad-gesture-macros-zip
+          path: "*.shell-extension.zip"
