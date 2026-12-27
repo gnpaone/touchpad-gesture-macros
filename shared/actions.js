@@ -5,8 +5,7 @@ import {
     SWIPE_PAIR_PRESETS,
 } from './constants.js';
 import {
-    ensureDefaultsLoaded,
-    loadBundledDefaults,
+    getCachedDefaults,
 } from './backup.js';
 
 const _ACTION_META_MAP = new Map(ACTION_CATALOG.map(item => [item.type, item]));
@@ -117,31 +116,25 @@ export function formatEdgeMapLabel(cfg, axis) {
     return swipePart || dtPart || 'ON';
 }
 
-function _getBundledJsonDefault(extensionDir, key, fallback) {
-    if (!extensionDir)
-        return fallback;
-    try {
-        const defs = loadBundledDefaults(extensionDir).settings ?? {};
-        const val = defs[key];
-        if (val !== undefined && val !== null)
-            return typeof val === 'string' ? safeParseJson(val, fallback) : JSON.parse(JSON.stringify(val));
-    } catch {}
+function _getBundledJsonDefault(key, fallback) {
+    const defs = getCachedDefaults().settings ?? {};
+    const val = defs[key];
+    if (val !== undefined && val !== null)
+        return typeof val === 'string' ? safeParseJson(val, fallback) : JSON.parse(JSON.stringify(val));
     return fallback;
 }
 
-function _loadJsonWithDefault(settings, extensionDir, key) {
-    const def = _getBundledJsonDefault(extensionDir, key, {});
+function _loadJsonWithDefault(settings, key) {
+    const def = _getBundledJsonDefault(key, {});
     const cur = safeParseJson(settings.get_string(key), {});
     return { ...def, ...cur };
 }
 
-export function loadEdgeConfigs(settings, extensionDir = null) {
-    if (extensionDir)
-        ensureDefaultsLoaded(settings, extensionDir);
-    const left = _loadJsonWithDefault(settings, extensionDir, 'left-edge-config');
-    const right = _loadJsonWithDefault(settings, extensionDir, 'right-edge-config');
-    const bottom = _loadJsonWithDefault(settings, extensionDir, 'bottom-edge-config');
-    const defTop = _getBundledJsonDefault(extensionDir, 'top-edge-config', { slots: [], divisions: 3 });
+export function loadEdgeConfigs(settings) {
+    const left = _loadJsonWithDefault(settings, 'left-edge-config');
+    const right = _loadJsonWithDefault(settings, 'right-edge-config');
+    const bottom = _loadJsonWithDefault(settings, 'bottom-edge-config');
+    const defTop = _getBundledJsonDefault('top-edge-config', { slots: [], divisions: 3 });
     const rawTop = safeParseJson(settings.get_string('top-edge-config'), {});
     const defSlots = Array.isArray(defTop.slots) ? defTop.slots : [];
     const slots = Array.isArray(rawTop.slots) ? rawTop.slots.slice(0, 5) : defSlots.slice();
@@ -162,9 +155,7 @@ export function loadEdgeConfigs(settings, extensionDir = null) {
     return { left, right, bottom, top };
 }
 
-export function loadGestures(settings, extensionDir = null) {
-    if (extensionDir)
-        ensureDefaultsLoaded(settings, extensionDir);
+export function loadGestures(settings) {
     const parsed = safeParseJson(settings.get_string('gestures-json'), []);
     return Array.isArray(parsed) ? parsed : [];
 }

@@ -5,6 +5,7 @@ import { FeedbackManager } from './lib/feedbackManager.js';
 import { ActionExecutor } from './lib/actionExecutor.js';
 import { ExtensionDbusService } from './lib/dbusService.js';
 import { FEEDBACK_ONLY_KEYS } from './shared/constants.js';
+import { ensureDefaultsLoadedAsync } from './shared/backup.js';
 import {
     loadEdgeConfigs,
     loadGestures,
@@ -15,8 +16,8 @@ import {
 export default class TouchpadGestureMacrosExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._edgeConfigs = loadEdgeConfigs(this._settings, this.path);
-        this._gestures = loadGestures(this._settings, this.path);
+        this._edgeConfigs = loadEdgeConfigs(this._settings);
+        this._gestures = loadGestures(this._settings);
 
         this._feedback = new FeedbackManager(this._settings, this, {
             onRestart: () => this._daemon?.restart(),
@@ -51,6 +52,13 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         this._dbus.start();
         this._daemon.start();
         this._reloadConfig();
+
+        ensureDefaultsLoadedAsync(this._settings, this.path)
+            .then(seeded => {
+                if (seeded && this._settings)
+                    this._reloadConfig();
+            })
+            .catch(() => { });
     }
 
     disable() {
@@ -78,8 +86,8 @@ export default class TouchpadGestureMacrosExtension extends Extension {
     }
 
     _reloadConfig() {
-        this._edgeConfigs = loadEdgeConfigs(this._settings, this.path);
-        this._gestures = loadGestures(this._settings, this.path);
+        this._edgeConfigs = loadEdgeConfigs(this._settings);
+        this._gestures = loadGestures(this._settings);
 
         const { left, right, bottom, top } = this._edgeConfigs;
 

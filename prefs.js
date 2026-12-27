@@ -12,10 +12,11 @@ import {
     TOP_TRIGGER_MODES,
 } from './shared/constants.js';
 import {
+    ensureDefaultsLoadedAsync,
     exportSettingsToJson,
     importSettingsFromJson,
-    loadDefaultGestures,
-    resetAllToDefaults,
+    loadDefaultGesturesAsync,
+    resetAllToDefaultsAsync,
 } from './shared/backup.js';
 import {
     formatActionSummary,
@@ -787,13 +788,17 @@ export default class TouchpadGestureMacrosPreferences extends ExtensionPreferenc
                 confirm.connect('response', (_dlg, response) => {
                     if (response !== 'reset')
                         return;
-                    try {
-                        resetAllToDefaults(settings, extensionDir);
-                        reloadFullUi();
-                        showToast('Reset all settings');
-                    } catch (err) {
-                        showToast(`Reset failed: ${err.message}`);
-                    }
+                    resetAllToDefaultsAsync(settings, extensionDir)
+                        .then(() => {
+                            if (closed)
+                                return;
+                            reloadFullUi();
+                            showToast('Reset all settings');
+                        })
+                        .catch(err => {
+                            if (!closed)
+                                showToast(`Reset failed: ${err.message}`);
+                        });
                 });
                 confirm.present(window);
             });
@@ -1226,10 +1231,19 @@ export default class TouchpadGestureMacrosPreferences extends ExtensionPreferenc
             });
 
             restoreBtn.connect('clicked', () => {
-                gestures = loadDefaultGestures(extensionDir);
-                persistGestures();
-                rebuildGestureList();
-                showToast('Restored default gestures');
+                loadDefaultGesturesAsync(extensionDir)
+                    .then(defaults => {
+                        if (closed)
+                            return;
+                        gestures = defaults;
+                        persistGestures();
+                        rebuildGestureList();
+                        showToast('Restored default gestures');
+                    })
+                    .catch(err => {
+                        if (!closed)
+                            showToast(`Restore failed: ${err.message}`);
+                    });
             });
 
             rebuildGestureList();
@@ -1263,10 +1277,17 @@ export default class TouchpadGestureMacrosPreferences extends ExtensionPreferenc
             );
         };
 
-        if (checkEvdevInstalledSync())
+        if (checkEvdevInstalledSync()) {
             buildFullUi();
-        else
+            ensureDefaultsLoadedAsync(settings, extensionDir)
+                .then(seeded => {
+                    if (seeded && !closed)
+                        reloadFullUi();
+                })
+                .catch(() => { });
+        } else {
             showMissingEvdevPage();
+        }
 
         window.connect('close-request', () => {
             closed = true;

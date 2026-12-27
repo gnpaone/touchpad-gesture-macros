@@ -1,6 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+Gio._promisify(Gio.File.prototype, 'load_contents_async', 'load_contents_finish');
+
 export const BACKUP_FORMAT = 'touchpad-gesture-macros-backup';
 export const BACKUP_VERSION = 1;
 
@@ -13,11 +15,11 @@ const JSON_STRING_KEYS = new Set([
     'gestures-json',
 ]);
 
-function _readTextFile(path) {
+let _cachedDefaults = null;
+
+async function _readTextFileAsync(path) {
     const file = Gio.File.new_for_path(path);
-    const [ok, bytes] = file.load_contents(null);
-    if (!ok)
-        throw new Error(`Unable to read ${path}`);
+    const [bytes] = await file.load_contents_async(null);
     return new TextDecoder('utf-8').decode(bytes);
 }
 
@@ -33,17 +35,24 @@ function _getSchemaKeyTypes(settings) {
     return types;
 }
 
-export function loadBundledDefaults(extensionDir) {
+export async function preloadBundledDefaults(extensionDir) {
+    if (_cachedDefaults)
+        return _cachedDefaults;
     const path = GLib.build_filenamev([extensionDir, 'shared', 'default.json']);
-    const parsed = JSON.parse(_readTextFile(path));
-    if (parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object')
-        return parsed;
-    return { format: BACKUP_FORMAT, version: BACKUP_VERSION, settings: parsed };
+    const parsed = JSON.parse(await _readTextFileAsync(path));
+    _cachedDefaults = (parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object')
+        ? parsed
+        : { format: BACKUP_FORMAT, version: BACKUP_VERSION, settings: parsed };
+    return _cachedDefaults;
 }
 
-export function loadDefaultGestures(extensionDir) {
+export function getCachedDefaults() {
+    return _cachedDefaults ?? { format: BACKUP_FORMAT, version: BACKUP_VERSION, settings: {} };
+}
+
+export async function loadDefaultGesturesAsync(extensionDir) {
     try {
-        const bundle = loadBundledDefaults(extensionDir);
+        const bundle = await preloadBundledDefaults(extensionDir);
         const list = bundle.settings?.['gestures-json'];
         return Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : [];
     } catch {
@@ -148,17 +157,17 @@ export function importSettingsFromJson(settings, rawJson) {
     return applySettingsObject(settings, parsed);
 }
 
-export function ensureDefaultsLoaded(settings, extensionDir) {
+export async function ensureDefaultsLoadedAsync(settings, extensionDir) {
     const initialized = settings.get_boolean('gestures-initialized');
     const leftRaw = settings.get_string('left-edge-config');
     const topRaw = settings.get_string('top-edge-config');
     const needsEdgeSeed = !leftRaw || leftRaw === '{}' || !topRaw || topRaw === '{}';
 
-    if (initialized && !needsEdgeSeed)
-        return false;
-
     try {
-        const bundle = loadBundledDefaults(extensionDir);
+        const bundle = await preloadBundledDefaults(extensionDir);
+        if (initialized && !needsEdgeSeed)
+            return false;
+
         const defs = bundle.settings || {};
         if (!initialized) {
             applySettingsObject(settings, defs);
@@ -174,12 +183,12 @@ export function ensureDefaultsLoaded(settings, extensionDir) {
         }
         return true;
     } catch (err) {
-        log(`[touchpad-gesture-macros] Failed to load default.json: ${err.message}`);
+        log(`[touchpad-gesture-macros] Failed to load shared/default.json: ${err.message}`);
         return false;
     }
 }
 
-export function resetAllToDefaults(settings, extensionDir) {
-    const bundle = loadBundledDefaults(extensionDir);
+export async function resetAllToDefaultsAsync(settings, extensionDir) {
+    const bundle = await preloadBundledDefaults(extensionDir);
     return applySettingsObject(settings, bundle);
 }
