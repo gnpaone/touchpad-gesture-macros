@@ -143,7 +143,7 @@ export function importSettingsFromJson(settings, rawJson) {
     try {
         parsed = JSON.parse(rawJson);
     } catch (err) {
-        throw new Error(`Invalid JSON syntax: ${err.message}`);
+        throw new Error(`Invalid JSON syntax: ${err.message}`, { cause: err });
     }
     return applySettingsObject(settings, parsed);
 }

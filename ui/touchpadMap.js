@@ -15,7 +15,7 @@ function _roundedRect(cr, x, y, w, h, r) {
 }
 
 export const TouchpadMapWidget = GObject.registerClass(
-    class TouchpadMapWidget extends Gtk.DrawingArea {
+    class _TouchpadMapWidget extends Gtk.DrawingArea {
         constructor(edgeConfigs, aspectRatio = 1.55) {
             super({
                 hexpand: true,

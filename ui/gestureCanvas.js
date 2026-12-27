@@ -2,7 +2,7 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
 export const GestureCanvas = GObject.registerClass(
-    class GestureCanvas extends Gtk.DrawingArea {
+    class _GestureCanvas extends Gtk.DrawingArea {
         constructor(options = {}) {
             const {
                 size = 48,
