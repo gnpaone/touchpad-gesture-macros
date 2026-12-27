@@ -58,3 +58,7 @@ Verify:
 ```bash
 make check
 ```
+
+## License
+
+GNU General Public License v3.0 or later — see [LICENSE](LICENSE).
