@@ -52,6 +52,7 @@ SCROLL_AXES = {
 KEY_ALIASES = {
     'ctrl': ecodes.KEY_LEFTCTRL,
     'control': ecodes.KEY_LEFTCTRL,
+    'primary': ecodes.KEY_LEFTCTRL,
     'lctrl': ecodes.KEY_LEFTCTRL,
     'leftctrl': ecodes.KEY_LEFTCTRL,
     'left_ctrl': ecodes.KEY_LEFTCTRL,
