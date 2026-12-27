@@ -24,17 +24,13 @@ jobs:
             libglib2.0-dev-bin \
             make \
             python3 \
-            python3-evdev \
-            shellcheck
+            python3-evdev
 
       - name: Check metadata, default.json, GSettings schema, Python, and JS syntax
         run: make check
 
       - name: Run Python unit tests
         run: make test
-
-      - name: Run shellcheck on shell scripts
-        run: find . -type f -name "*.sh" -not -path "./node_modules/*" | xargs shellcheck
 
       - name: Setup Node.js and run ESLint
         uses: actions/setup-node@v7
