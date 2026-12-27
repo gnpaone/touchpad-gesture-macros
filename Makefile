@@ -11,7 +11,7 @@ build:
 		--force \
 		--extra-source=lib \
 		--extra-source=shared \
-		--extra-source=ui \
+		--extra-source=prefs \
 		--extra-source=helper
 
 install: build
@@ -24,7 +24,7 @@ check:
 	python3 -c "import json; json.load(open('metadata.json')); json.load(open('shared/default.json'))"
 	python3 -m py_compile helper/touchpad_daemon.py helper/gesture_math.py tests/test_daemon.py
 	glib-compile-schemas --strict --dry-run schemas/
-	@for f in extension.js prefs.js lib/*.js shared/*.js ui/*.js; do node --check "$$f"; done
+	@for f in extension.js prefs.js lib/*.js shared/*.js prefs/*.js; do node --check "$$f"; done
 	@echo "All syntax, python, json, and schema checks passed."
 
 test:

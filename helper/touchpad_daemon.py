@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Python + python-evdev is required because GJS/Wayland/Clutter cannot read
+# raw single-finger touchpad coordinates, bare held modifiers, or inject uinput.
 
 import atexit
 import errno

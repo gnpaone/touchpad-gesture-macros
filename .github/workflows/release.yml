@@ -51,7 +51,7 @@ jobs:
           extra-source: |
             lib
             shared
-            ui
+            prefs
             helper
           username: ${{ secrets.EGO_USERNAME }}
           password: ${{ secrets.EGO_PASSWORD }}

@@ -20,7 +20,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         this._gestures = loadGestures(this._settings);
 
         this._feedback = new FeedbackManager(this._settings, this, {
-            onRestart: () => this._daemon?.restart(),
+            onRestart: () => this._daemon.restart(),
         });
 
         this._daemon = new DaemonClient(this.path, {
@@ -31,14 +31,14 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         this._executor = new ActionExecutor(this._settings, this._daemon, this._feedback);
 
         this._dbus = new ExtensionDbusService({
-            getStatus: () => this._daemon?.lastStatus ?? {},
-            refreshStatus: () => this._daemon?.requestStatus(),
-            restartDaemon: () => this._daemon?.restart(),
-            setMonitor: enabled => this._daemon?.setMonitor(enabled),
-            startRecording: () => this._daemon?.startRecording(15),
-            cancelRecording: () => this._daemon?.cancelRecording(),
-            normalizeStroke: (requestId, points) => this._daemon?.normalizeStroke(requestId, points),
-            testAction: action => this._executor?.execute(action, { sourceLabel: 'Test' }),
+            getStatus: () => this._daemon.lastStatus,
+            refreshStatus: () => this._daemon.requestStatus(),
+            restartDaemon: () => this._daemon.restart(),
+            setMonitor: enabled => this._daemon.setMonitor(enabled),
+            startRecording: () => this._daemon.startRecording(15),
+            cancelRecording: () => this._daemon.cancelRecording(),
+            normalizeStroke: (requestId, points) => this._daemon.normalizeStroke(requestId, points),
+            testAction: action => this._executor.execute(action, { sourceLabel: 'Test' }),
         });
 
         this._signalIds = [
@@ -58,7 +58,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
                 if (seeded && this._settings)
                     this._reloadConfig();
             })
-            .catch(() => { });
+            .catch(err => log(`[touchpad-gesture-macros] Default load failed: ${err.message}`));
     }
 
     disable() {
@@ -68,16 +68,16 @@ export default class TouchpadGestureMacrosExtension extends Extension {
             this._signalIds = [];
         }
 
-        this._dbus?.stop();
+        this._dbus.stop();
         this._dbus = null;
 
-        this._daemon?.stop();
+        this._daemon.stop();
         this._daemon = null;
 
-        this._executor?.destroy();
+        this._executor.destroy();
         this._executor = null;
 
-        this._feedback?.destroy();
+        this._feedback.destroy();
         this._feedback = null;
 
         this._edgeConfigs = null;
@@ -91,7 +91,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
 
         const { left, right, bottom, top } = this._edgeConfigs;
 
-        const daemonConfig = {
+        this._daemon.configure({
             enabled: this._settings.get_boolean('enabled'),
             modifierKeycodes: resolveModifierKeycodes(this._settings),
             touchpadPath: this._settings.get_string('touchpad-device-path'),
@@ -135,35 +135,33 @@ export default class TouchpadGestureMacrosExtension extends Extension {
                 points: g.points || [],
                 samples: g.samples || [],
             })),
-        };
-
-        this._daemon?.configure(daemonConfig);
+        });
     }
 
     _onDaemonStatus(status) {
-        this._feedback?.updateStatus(status);
-        this._dbus?.emitStatusChanged(status);
+        this._feedback.updateStatus(status);
+        this._dbus.emitStatusChanged(status);
     }
 
     _onDaemonEvent(event) {
         switch (event.type) {
             case 'touch_pos':
-                this._dbus?.emitTouchPosition(event);
+                this._dbus.emitTouchPosition(event);
                 break;
             case 'recording_preview':
-                this._dbus?.emitRecordingPreview(event.points || []);
+                this._dbus.emitRecordingPreview(event.points || []);
                 break;
             case 'recording_finished':
-                this._dbus?.emitRecordingFinished(event.points || []);
+                this._dbus.emitRecordingFinished(event.points || []);
                 break;
             case 'recording_cancelled':
-                this._dbus?.emitRecordingCancelled(event.reason || 'cancelled');
+                this._dbus.emitRecordingCancelled(event.reason || 'cancelled');
                 break;
             case 'stroke_normalized':
-                this._dbus?.emitStrokeNormalized(event.requestId || '', event.points || []);
+                this._dbus.emitStrokeNormalized(event.requestId || '', event.points || []);
                 break;
             case 'edge_active':
-                this._feedback?.setEdgeActive(Boolean(event.active), event.zone);
+                this._feedback.setEdgeActive(Boolean(event.active), event.zone);
                 break;
             case 'edge_swipe':
                 this._handleEdgeSwipe(event);
@@ -176,7 +174,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
                 this._handleGestureMatched(event);
                 break;
             case 'gesture_unmatched':
-                this._dbus?.emitActionTriggered({
+                this._dbus.emitActionTriggered({
                     kind: 'gesture_unmatched',
                     score: event.score ?? 0,
                     label: `No gesture match (best score ${Math.round((event.score ?? 0) * 100)}%)`,
@@ -194,7 +192,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
 
         if (zone === 'left' || zone === 'right') {
             const cfg = this._edgeConfigs[zone];
-            if (!cfg?.enabled || cfg.swipeMode === 'disabled')
+            if (!cfg.enabled || cfg.swipeMode === 'disabled')
                 return;
             const pair = resolveSwipePair('v', cfg.swipeMode, cfg, seekSeconds);
             const action = direction === 'up' ? pair.positive : pair.negative;
@@ -202,7 +200,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
                 steps,
                 sourceLabel: `${zone === 'left' ? 'Left' : 'Right'} Edge`,
             });
-            this._dbus?.emitActionTriggered({
+            this._dbus.emitActionTriggered({
                 kind: 'edge_swipe',
                 zone,
                 direction,
@@ -211,7 +209,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
             });
         } else if (zone === 'bottom') {
             const cfg = this._edgeConfigs.bottom;
-            if (!cfg?.enabled || cfg.swipeMode === 'disabled')
+            if (!cfg.enabled || cfg.swipeMode === 'disabled')
                 return;
             const pair = resolveSwipePair('h', cfg.swipeMode, cfg, seekSeconds);
             const action = direction === 'right' ? pair.positive : pair.negative;
@@ -219,7 +217,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
                 steps,
                 sourceLabel: 'Bottom Edge',
             });
-            this._dbus?.emitActionTriggered({
+            this._dbus.emitActionTriggered({
                 kind: 'edge_swipe',
                 zone: 'bottom',
                 direction,
@@ -233,17 +231,17 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         const { zone, slot = 0 } = event;
         if (zone === 'top') {
             const top = this._edgeConfigs.top;
-            if (!top?.enabled)
+            if (!top.enabled)
                 return;
             const divisions = Math.max(1, Math.min(5, Number(top.divisions ?? 3)));
             if (slot < 0 || slot >= divisions)
                 return;
-            const slotCfg = top.slots?.[slot];
+            const slotCfg = top.slots[slot];
             if (!slotCfg || !slotCfg.enabled || !slotCfg.action)
                 return;
             const slotLabel = slotCfg.label ? `Top ${slot + 1} (${slotCfg.label})` : `Top Macro ${slot + 1}`;
             this._executor.execute(slotCfg.action, { sourceLabel: slotLabel });
-            this._dbus?.emitActionTriggered({
+            this._dbus.emitActionTriggered({
                 kind: event.type,
                 zone: 'top',
                 slot,
@@ -253,11 +251,11 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         }
 
         const cfg = this._edgeConfigs[zone];
-        if (!cfg?.enabled || !cfg.doubleTapEnabled || !cfg.doubleTapAction)
+        if (!cfg.enabled || !cfg.doubleTapEnabled || !cfg.doubleTapAction)
             return;
         const zoneLabel = `${zone.charAt(0).toUpperCase()}${zone.slice(1)} Edge Double-Tap`;
         this._executor.execute(cfg.doubleTapAction, { sourceLabel: zoneLabel });
-        this._dbus?.emitActionTriggered({
+        this._dbus.emitActionTriggered({
             kind: event.type,
             zone,
             label: zoneLabel,
@@ -270,7 +268,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
             return;
         const pct = Math.round((event.score ?? 0) * 100);
         this._executor.execute(gesture.action, { toastLabel: gesture.name });
-        this._dbus?.emitActionTriggered({
+        this._dbus.emitActionTriggered({
             kind: 'gesture_matched',
             id: gesture.id,
             score: event.score ?? 0,
