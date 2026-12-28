@@ -188,6 +188,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Download package artifacts
@@ -195,9 +197,22 @@ jobs:
         with:
           pattern: daemon-pkgs-*
           merge-multiple: true
-          path: release-assets/
+          path: downloaded-assets/
 
-      - name: Attach daemon packages to GitHub Release
+      - name: Collect flat release assets and generate SHA256SUMS
+        run: |
+          mkdir -p release-assets
+          find downloaded-assets -type f -exec mv -t release-assets {} +
+          (cd release-assets && LC_ALL=C sha256sum -- * | sort -k2 > SHA256SUMS)
+          ls -lh release-assets/
+          cat release-assets/SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/*
+
+      - name: Attach daemon packages and checksums to GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
