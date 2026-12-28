@@ -6,8 +6,6 @@
 
 GNOME Shell extension for touchpad edge controls, customizable top-edge macro zones, and recordable single-finger interior gestures.
 
-Because Wayland/Clutter does not expose raw single-finger `(x, y)` coordinates on the touchpad to Shell extensions, this extension runs a lightweight local Python helper (using [`evdev`](https://pypi.org/project/evdev/)) that reads your touchpad and modifier key state and performs selective, on-demand cursor freezing while you hold your modifier key and interact with an enabled zone.
-
 ## Controls
 
 | Zone | Gesture |
@@ -32,7 +30,6 @@ Every single zone, slot, gesture, direction, modifier key, and thickness is indi
 
 ## Requirements
 
-- `python3` with `python-evdev` installed (`python-evdev` on Arch, `python3-evdev` on Debian/Ubuntu/Fedora)
 - User must be able to read `/dev/input/event*` (usually via the `input` group: `sudo usermod -aG input "$USER"`, then re-login)
 - Access to `/dev/uinput` for virtual keyboard/mouse actions (usually already granted to the active desktop seat)
 
@@ -58,6 +55,21 @@ Verify:
 ```bash
 make check
 ```
+
+## Development
+
+```sh
+make check          # Validate extension JSON, schemas, JS syntax
+make test-daemon    # Run Rust daemon unit tests
+make build-daemon   # Build release binary
+make build          # Pack pure-GJS extension zip
+make install        # Install extension locally
+```
+
+## Versioning & Releases
+
+- Extension releases use `vX.Y` tags.
+- Rust daemon releases use `vX.Y.Z` tags.
 
 ## License
 

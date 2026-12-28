@@ -23,7 +23,7 @@ export default class TouchpadGestureMacrosExtension extends Extension {
             onRestart: () => this._daemon.restart(),
         });
 
-        this._daemon = new DaemonClient(this.path, {
+        this._daemon = new DaemonClient({
             onStatus: status => this._onDaemonStatus(status),
             onEvent: event => this._onDaemonEvent(event),
         });
@@ -31,13 +31,6 @@ export default class TouchpadGestureMacrosExtension extends Extension {
         this._executor = new ActionExecutor(this._settings, this._daemon, this._feedback);
 
         this._dbus = new ExtensionDbusService({
-            getStatus: () => this._daemon.lastStatus,
-            refreshStatus: () => this._daemon.requestStatus(),
-            restartDaemon: () => this._daemon.restart(),
-            setMonitor: enabled => this._daemon.setMonitor(enabled),
-            startRecording: () => this._daemon.startRecording(15),
-            cancelRecording: () => this._daemon.cancelRecording(),
-            normalizeStroke: (requestId, points) => this._daemon.normalizeStroke(requestId, points),
             testAction: action => this._executor.execute(action, { sourceLabel: 'Test' }),
         });
 
@@ -140,26 +133,10 @@ export default class TouchpadGestureMacrosExtension extends Extension {
 
     _onDaemonStatus(status) {
         this._feedback.updateStatus(status);
-        this._dbus.emitStatusChanged(status);
     }
 
     _onDaemonEvent(event) {
         switch (event.type) {
-            case 'touch_pos':
-                this._dbus.emitTouchPosition(event);
-                break;
-            case 'recording_preview':
-                this._dbus.emitRecordingPreview(event.points || []);
-                break;
-            case 'recording_finished':
-                this._dbus.emitRecordingFinished(event.points || []);
-                break;
-            case 'recording_cancelled':
-                this._dbus.emitRecordingCancelled(event.reason || 'cancelled');
-                break;
-            case 'stroke_normalized':
-                this._dbus.emitStrokeNormalized(event.requestId || '', event.points || []);
-                break;
             case 'edge_active':
                 this._feedback.setEdgeActive(Boolean(event.active), event.zone);
                 break;

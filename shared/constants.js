@@ -1,31 +1,69 @@
-export const DBUS_BUS_NAME = 'org.gnome.Shell.Extensions.TouchpadGestureMacros';
-export const DBUS_OBJECT_PATH = '/org/gnome/shell/extensions/TouchpadGestureMacros';
+export const DAEMON_API_VERSION = 1;
+export const DAEMON_BUS_NAME = 'io.github.gnpaone.TouchpadGestureMacrosDaemon';
+export const DAEMON_OBJECT_PATH = '/io/github/gnpaone/TouchpadGestureMacrosDaemon';
 
-export const DBUS_INTERFACE_XML = `
+export const DAEMON_INTERFACE_XML = `
 <node>
-  <interface name="${DBUS_BUS_NAME}">
+  <interface name="${DAEMON_BUS_NAME}">
+    <method name="Configure">
+      <arg type="s" direction="in" name="configJson"/>
+    </method>
     <method name="GetStatus">
       <arg type="s" direction="out" name="statusJson"/>
     </method>
     <method name="RefreshStatus"/>
-    <method name="RestartDaemon"/>
     <method name="SetMonitor">
       <arg type="b" direction="in" name="enabled"/>
     </method>
-    <method name="StartRecording"/>
+    <method name="StartRecording">
+      <arg type="u" direction="in" name="timeoutSec"/>
+    </method>
     <method name="CancelRecording"/>
     <method name="NormalizeStroke">
       <arg type="s" direction="in" name="requestId"/>
       <arg type="s" direction="in" name="pointsJson"/>
     </method>
-    <method name="TestAction">
-      <arg type="s" direction="in" name="actionJson"/>
+    <method name="SendKeyCombo">
+      <arg type="s" direction="in" name="combo"/>
+      <arg type="b" direction="in" name="releaseModifier"/>
+      <arg type="ai" direction="in" name="keycodes"/>
     </method>
+    <method name="SendMouseAction">
+      <arg type="s" direction="in" name="action"/>
+      <arg type="i" direction="in" name="amount"/>
+    </method>
+    <method name="Quit"/>
     <signal name="StatusChanged">
       <arg type="s" name="statusJson"/>
     </signal>
     <signal name="TouchPosition">
       <arg type="s" name="posJson"/>
+    </signal>
+    <signal name="EdgeActive">
+      <arg type="b" name="active"/>
+      <arg type="s" name="zone"/>
+      <arg type="i" name="slot"/>
+    </signal>
+    <signal name="EdgeSwipe">
+      <arg type="s" name="zone"/>
+      <arg type="s" name="direction"/>
+      <arg type="i" name="steps"/>
+    </signal>
+    <signal name="EdgeTap">
+      <arg type="s" name="zone"/>
+      <arg type="i" name="slot"/>
+    </signal>
+    <signal name="EdgeDoubleTap">
+      <arg type="s" name="zone"/>
+      <arg type="i" name="slot"/>
+    </signal>
+    <signal name="GestureMatched">
+      <arg type="s" name="id"/>
+      <arg type="s" name="name"/>
+      <arg type="d" name="score"/>
+    </signal>
+    <signal name="GestureUnmatched">
+      <arg type="d" name="score"/>
     </signal>
     <signal name="RecordingPreview">
       <arg type="s" name="pointsJson"/>
@@ -40,6 +78,22 @@ export const DBUS_INTERFACE_XML = `
       <arg type="s" name="requestId"/>
       <arg type="s" name="pointsJson"/>
     </signal>
+    <signal name="ErrorOccurred">
+      <arg type="s" name="message"/>
+    </signal>
+  </interface>
+</node>
+`;
+
+export const DBUS_BUS_NAME = 'org.gnome.Shell.Extensions.TouchpadGestureMacros';
+export const DBUS_OBJECT_PATH = '/org/gnome/shell/extensions/TouchpadGestureMacros';
+
+export const DBUS_INTERFACE_XML = `
+<node>
+  <interface name="${DBUS_BUS_NAME}">
+    <method name="TestAction">
+      <arg type="s" direction="in" name="actionJson"/>
+    </method>
     <signal name="ActionTriggered">
       <arg type="s" name="eventJson"/>
     </signal>

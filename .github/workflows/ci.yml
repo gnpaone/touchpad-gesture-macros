@@ -8,29 +8,28 @@ on:
   pull_request:
     branches: '**'
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  validate-and-pack:
+  extension:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install packaging, lint, and Python test tools
+      - name: Install GNOME packaging tools
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             gnome-shell \
             libglib2.0-dev-bin \
             make \
-            python3 \
-            python3-evdev
+            python3
 
-      - name: Check metadata, default.json, GSettings schema, Python, and JS syntax
+      - name: Check metadata, default.json, schema, and JS syntax
         run: make check
-
-      - name: Run Python unit tests
-        run: make test
 
       - name: Setup Node.js and run ESLint
         uses: actions/setup-node@v7
@@ -45,11 +44,13 @@ jobs:
       - name: Pack extension bundle
         run: make build
 
-      - name: Inspect and verify packed archive
+      - name: Verify packed extension archive
         run: |
           unzip -l *.shell-extension.zip
           unzip -l *.shell-extension.zip | grep -q "shared/default.json"
-          ! unzip -l *.shell-extension.zip | grep -q "__pycache__"
+          ! unzip -l *.shell-extension.zip | grep -q "\.rs$"
+          ! unzip -l *.shell-extension.zip | grep -q "crates/"
+          ! unzip -l *.shell-extension.zip | grep -q "packaging/"
 
       - name: Run Shexli on packed extension
         uses: stuarthayhurst/shexli-github-action@v1
@@ -63,3 +64,37 @@ jobs:
         with:
           name: touchpad-gesture-macros-zip
           path: "*.shell-extension.zip"
+
+  daemon:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install GLib development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libglib2.0-dev \
+            pkg-config
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run daemon unit tests
+        run: cargo test --locked --bin touchpad-gesture-macros-daemon
+
+      - name: Build release binary
+        run: cargo build --release --locked --bin touchpad-gesture-macros-daemon

@@ -5,9 +5,9 @@ import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/
 
 import { loadEdgeConfigs } from './shared/actions.js';
 import { ensureDefaultsLoadedAsync } from './shared/backup.js';
-import { ExtensionBridge, checkEvdevInstalledSync } from './prefs/bridge.js';
+import { ExtensionBridge, checkDaemonAvailableSync } from './prefs/bridge.js';
 import { TouchpadMapWidget } from './prefs/touchpadMap.js';
-import { buildMissingEvdevPage } from './prefs/missingEvdevPage.js';
+import { buildMissingDaemonPage } from './prefs/missingDaemonPage.js';
 import { buildOverviewPage } from './prefs/overviewPage.js';
 import { buildEdgesPage } from './prefs/edgesPage.js';
 import { buildGesturesPage } from './prefs/gesturesPage.js';
@@ -77,7 +77,7 @@ export default class TouchpadGestureMacrosPreferences extends ExtensionPreferenc
             }
         };
 
-        if (checkEvdevInstalledSync()) {
+        if (checkDaemonAvailableSync()) {
             buildFullUi();
             ensureDefaultsLoadedAsync(settings, extensionDir)
                 .then(seeded => {
@@ -86,12 +86,12 @@ export default class TouchpadGestureMacrosPreferences extends ExtensionPreferenc
                 })
                 .catch(err => log(`[touchpad-gesture-macros] Default load failed: ${err.message}`));
         } else {
-            const missingPage = buildMissingEvdevPage({
+            const missingPage = buildMissingDaemonPage({
                 isClosed,
-                onInstalled: page => {
+                onAvailable: page => {
                     window.remove(page);
                     buildFullUi();
-                    bridge.restartDaemon();
+                    bridge.getStatusAsync();
                 },
             });
             window.add(missingPage);

@@ -1,0 +1,114 @@
+name: Release Extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  check-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      run_release: ${{ steps.check.outputs.run_release }}
+    steps:
+      - name: Match extension tag format (vX.Y)
+        id: check
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "run_release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            echo "run_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping extension release for tag: ${GITHUB_REF_NAME}"
+            echo "run_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check-tag
+    if: needs.check-tag.outputs.run_release == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Verify tag matches metadata.json version-name
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          EXPECTED="${GITHUB_REF_NAME#v}"
+          ACTUAL=$(python3 -c "import json; print(json.load(open('metadata.json'))['version-name'])")
+          if [[ "$EXPECTED" != "$ACTUAL" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match metadata.json version-name (${ACTUAL})"
+            exit 1
+          fi
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            gnome-shell \
+            libglib2.0-dev-bin \
+            make \
+            python3
+
+      - name: Validate and pack extension
+        run: |
+          make check
+          make build
+
+      - name: Verify pure GJS archive (no daemon/Rust/Python)
+        run: |
+          unzip -l *.shell-extension.zip | grep -q "shared/default.json"
+          ! unzip -l *.shell-extension.zip | grep -q "\.py$"
+          ! unzip -l *.shell-extension.zip | grep -q "\.rs$"
+          ! unzip -l *.shell-extension.zip | grep -q "crates/"
+          ! unzip -l *.shell-extension.zip | grep -q "packaging/"
+
+      - name: Run Shexli on packed extension
+        uses: stuarthayhurst/shexli-github-action@v1
+        with:
+          path: touchpad-gesture-macros@gnpaone.github.io.shell-extension.zip
+          acceptable-warning-threshold: 0
+          ignored-checks: 'EGO-M-004'
+
+      - name: Upload extension artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension-zip
+          path: "*.shell-extension.zip"
+          retention-days: 7
+
+      - name: Upload to extensions.gnome.org
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: murar8/gnome-extensions-action@0.1.1
+        with:
+          source-dir: .
+          force: true
+          extra-source: |
+            lib
+            shared
+            prefs
+          username: ${{ secrets.EGO_USERNAME }}
+          password: ${{ secrets.EGO_PASSWORD }}
+          accept-tos: true
+
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [check-tag, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download extension artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: extension-zip
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: "Extension ${{ github.ref_name }}"
+          files: "*.shell-extension.zip"
+          generate_release_notes: true

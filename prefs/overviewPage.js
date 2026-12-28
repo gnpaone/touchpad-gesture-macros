@@ -339,13 +339,15 @@ export function buildOverviewPage({
                     touchpadMap.setAspectRatio(status.aspectRatio);
             } else {
                 statusIcon.icon_name = 'dialog-warning-symbolic';
-                if (status && status.error === 'missing_evdev')
-                    statusRow.title = 'Missing dependency: python-evdev';
+                if (status && status.error === 'restarting')
+                    statusRow.title = 'Restarting touchpad helper...';
+                else if (status && status.error === 'daemon_missing')
+                    statusRow.title = 'Daemon not installed / running';
                 else if (status && status.error === 'permission_denied')
                     statusRow.title = 'Permission required for /dev/input';
                 else
                     statusRow.title = 'Touchpad helper not connected';
-                statusRow.subtitle = (status && status.message) || 'Enable the extension and verify python-evdev & input group.';
+                statusRow.subtitle = (status && status.message) || 'Install touchpad-gesture-macros-daemon (cargo/AUR/deb/rpm) and run install-service.';
             }
         }),
         bridge.onTouchPosition(pos => touchpadMap.setFingerState(pos)),

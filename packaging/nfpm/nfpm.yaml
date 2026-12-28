@@ -1,0 +1,36 @@
+name: "touchpad-gesture-macros-daemon"
+arch: "${ARCH}"
+platform: "linux"
+version: "${VERSION}"
+maintainer: "gnpaone"
+description: "Linux evdev/uinput Session D-Bus daemon for the Touchpad Gesture Macros GNOME Shell extension"
+homepage: "https://github.com/gnpaone/touchpad-gesture-macros"
+license: "GPL-3.0-or-later"
+
+overrides:
+  deb:
+    depends:
+      - libglib2.0-0t64 | libglib2.0-0
+  rpm:
+    depends:
+      - glib2
+
+contents:
+  - src: target/release/touchpad-gesture-macros-daemon
+    dst: /usr/bin/touchpad-gesture-macros-daemon
+    file_info:
+      mode: 0755
+  - src: packaging/dbus/io.github.gnpaone.TouchpadGestureMacrosDaemon.service
+    dst: /usr/share/dbus-1/services/io.github.gnpaone.TouchpadGestureMacrosDaemon.service
+    file_info:
+      mode: 0644
+  - src: packaging/systemd/touchpad-gesture-macros-daemon.service
+    dst: /usr/lib/systemd/user/touchpad-gesture-macros-daemon.service
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/touchpad-gesture-macros-daemon/copyright
+    type: doc
+  - src: crates/touchpad-gesture-macros-daemon/README.md
+    dst: /usr/share/doc/touchpad-gesture-macros-daemon/README.md
+    type: doc

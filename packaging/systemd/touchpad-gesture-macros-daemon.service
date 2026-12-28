@@ -1,0 +1,11 @@
+[Unit]
+Description=Touchpad Gesture Macros evdev/uinput daemon
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/touchpad-gesture-macros-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

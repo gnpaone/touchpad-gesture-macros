@@ -1,102 +1,204 @@
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
 import {
+    DAEMON_BUS_NAME,
+    DAEMON_INTERFACE_XML,
+    DAEMON_OBJECT_PATH,
     DBUS_BUS_NAME,
     DBUS_INTERFACE_XML,
     DBUS_OBJECT_PATH,
 } from '../shared/constants.js';
 import { safeParseJson } from '../shared/actions.js';
 
+const DaemonProxy = Gio.DBusProxy.makeProxyWrapper(DAEMON_INTERFACE_XML);
 const ExtensionProxy = Gio.DBusProxy.makeProxyWrapper(DBUS_INTERFACE_XML);
 
-export function checkEvdevInstalledSync() {
-    try {
-        const proc = Gio.Subprocess.new(
-            ['python3', '-c', 'import evdev'],
-            Gio.SubprocessFlags.STDERR_SILENCE | Gio.SubprocessFlags.STDOUT_SILENCE
+export function checkDaemonAvailableSync() {
+    const names = new Set();
+    for (const method of ['ListNames', 'ListActivatableNames']) {
+        const reply = Gio.DBus.session.call_sync(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            method,
+            null,
+            new GLib.VariantType('(as)'),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null
         );
-        return Boolean(proc.wait_check(null));
-    } catch {
-        return false;
+        for (const n of reply.deep_unpack()[0])
+            names.add(n);
+    }
+    return names.has(DAEMON_BUS_NAME);
+}
+
+export function checkDaemonAvailable(callback) {
+    let pending = 2;
+    let found = false;
+    const done = () => {
+        pending--;
+        if (pending === 0)
+            callback(found);
+    };
+    for (const method of ['ListNames', 'ListActivatableNames']) {
+        Gio.DBus.session.call(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            method,
+            null,
+            new GLib.VariantType('(as)'),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null,
+            (conn, res) => {
+                try {
+                    const reply = conn.call_finish(res);
+                    if (reply.deep_unpack()[0].includes(DAEMON_BUS_NAME))
+                        found = true;
+                } catch (err) {
+                    log(`[touchpad-gesture-macros] D-Bus ${method} check failed: ${err.message}`);
+                }
+                done();
+            }
+        );
     }
 }
 
-export function checkEvdevInstalled(callback) {
-    try {
-        const proc = Gio.Subprocess.new(
-            ['python3', '-c', 'import evdev'],
-            Gio.SubprocessFlags.STDERR_SILENCE | Gio.SubprocessFlags.STDOUT_SILENCE
-        );
-        proc.wait_check_async(null, (p, res) => {
+function _startDaemonService(callback) {
+    Gio.DBus.session.call(
+        'org.freedesktop.DBus',
+        '/org/freedesktop/DBus',
+        'org.freedesktop.DBus',
+        'StartServiceByName',
+        new GLib.Variant('(su)', [DAEMON_BUS_NAME, 0]),
+        new GLib.VariantType('(u)'),
+        Gio.DBusCallFlags.NONE,
+        3000,
+        null,
+        (conn, res) => {
             try {
-                callback(Boolean(p.wait_check_finish(res)));
-            } catch {
-                callback(false);
+                conn.call_finish(res);
+            } catch (err) {
+                log(`[touchpad-gesture-macros] StartServiceByName failed: ${err.message}`);
             }
-        });
-    } catch {
-        callback(false);
-    }
+            if (callback)
+                callback();
+        }
+    );
 }
 
 export class ExtensionBridge {
     constructor() {
-        this._proxy = null;
-        this._sigIds = [];
+        this._daemonProxy = null;
+        this._extProxy = null;
+        this._daemonSigIds = [];
+        this._extSigIds = [];
         this._statusListeners = new Set();
         this._posListeners = new Set();
         this._eventListeners = new Set();
         this._recListeners = new Set();
         this._normalizeCallbacks = new Map();
         this._normalizeSeq = 0;
+        this._monitorWanted = false;
+        this._restartTimerId = 0;
 
-        this._proxy = new ExtensionProxy(
+        this._watchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            DAEMON_BUS_NAME,
+            Gio.BusNameWatcherFlags.AUTO_START,
+            () => {
+                if (!this._watchId)
+                    return;
+                if (this._daemonProxy)
+                    this._syncDaemonState();
+                else
+                    this._ensureDaemonProxy();
+            },
+            () => {
+                this._disconnectDaemonProxy();
+                this._emitStatus({
+                    ok: false,
+                    error: 'daemon_missing',
+                    message: 'Daemon is not running. Click Restart Helper or re-enable the extension.',
+                });
+            }
+        );
+
+        this._ensureDaemonProxy();
+
+        new ExtensionProxy(
             Gio.DBus.session,
             DBUS_BUS_NAME,
             DBUS_OBJECT_PATH,
             (proxy, err) => {
-                if (err || !proxy)
+                if (!this._watchId || err || !proxy)
                     return;
-                this._connectSignals();
-                this.getStatusAsync();
+                this._extProxy = proxy;
+                this._extSigIds.push(
+                    proxy.connectSignal('ActionTriggered', (_p, _s, [json]) => {
+                        const ev = safeParseJson(json, {});
+                        for (const fn of this._eventListeners)
+                            fn(ev);
+                    })
+                );
             }
         );
     }
 
-    _connectSignals() {
-        if (!this._proxy)
+    _ensureDaemonProxy() {
+        if (this._daemonProxy || !this._watchId)
             return;
-        this._sigIds.push(
-            this._proxy.connectSignal('StatusChanged', (_p, _s, [json]) => {
-                const status = safeParseJson(json, {});
-                for (const fn of this._statusListeners)
-                    fn(status);
+
+        new DaemonProxy(
+            Gio.DBus.session,
+            DAEMON_BUS_NAME,
+            DAEMON_OBJECT_PATH,
+            (proxy, err) => {
+                if (!this._watchId || err || !proxy || this._daemonProxy)
+                    return;
+                this._daemonProxy = proxy;
+                this._connectDaemonSignals();
+                this._syncDaemonState();
+            }
+        );
+    }
+
+    _syncDaemonState() {
+        if (!this._daemonProxy)
+            return;
+        this.getStatusAsync();
+        if (this._monitorWanted)
+            this._daemonProxy.SetMonitorRemote(true, () => { });
+    }
+
+    _connectDaemonSignals() {
+        this._daemonSigIds.push(
+            this._daemonProxy.connectSignal('StatusChanged', (_p, _s, [json]) => {
+                this._emitStatus(safeParseJson(json, {}));
             }),
-            this._proxy.connectSignal('TouchPosition', (_p, _s, [json]) => {
+            this._daemonProxy.connectSignal('TouchPosition', (_p, _s, [json]) => {
                 const pos = safeParseJson(json, {});
                 for (const fn of this._posListeners)
                     fn(pos);
             }),
-            this._proxy.connectSignal('ActionTriggered', (_p, _s, [json]) => {
-                const ev = safeParseJson(json, {});
-                for (const fn of this._eventListeners)
-                    fn(ev);
-            }),
-            this._proxy.connectSignal('RecordingPreview', (_p, _s, [json]) => {
+            this._daemonProxy.connectSignal('RecordingPreview', (_p, _s, [json]) => {
                 const pts = safeParseJson(json, []);
                 for (const l of this._recListeners)
                     l.onPreview(pts);
             }),
-            this._proxy.connectSignal('RecordingFinished', (_p, _s, [json]) => {
+            this._daemonProxy.connectSignal('RecordingFinished', (_p, _s, [json]) => {
                 const pts = safeParseJson(json, []);
                 for (const l of this._recListeners)
                     l.onFinished(pts);
             }),
-            this._proxy.connectSignal('RecordingCancelled', (_p, _s, [reason]) => {
+            this._daemonProxy.connectSignal('RecordingCancelled', (_p, _s, [reason]) => {
                 for (const l of this._recListeners)
                     l.onCancelled(reason);
             }),
-            this._proxy.connectSignal('StrokeNormalized', (_p, _s, [reqId, json]) => {
+            this._daemonProxy.connectSignal('StrokeNormalized', (_p, _s, [reqId, json]) => {
                 const cb = this._normalizeCallbacks.get(reqId);
                 if (cb) {
                     this._normalizeCallbacks.delete(reqId);
@@ -106,49 +208,88 @@ export class ExtensionBridge {
         );
     }
 
-    getStatusAsync() {
-        if (!this._proxy)
+    _disconnectDaemonProxy() {
+        if (!this._daemonProxy)
             return;
-        this._proxy.GetStatusRemote((res, err) => {
+        for (const id of this._daemonSigIds)
+            this._daemonProxy.disconnectSignal(id);
+        this._daemonSigIds = [];
+        this._daemonProxy = null;
+    }
+
+    _emitStatus(status) {
+        for (const fn of this._statusListeners)
+            fn(status);
+    }
+
+    getStatusAsync() {
+        if (!this._daemonProxy)
+            return;
+        this._daemonProxy.GetStatusRemote((res, err) => {
             if (err || !res)
                 return;
-            const status = safeParseJson(res[0], {});
-            for (const fn of this._statusListeners)
-                fn(status);
+            this._emitStatus(safeParseJson(res[0], {}));
         });
     }
 
     setMonitor(enabled) {
-        if (this._proxy)
-            this._proxy.SetMonitorRemote(Boolean(enabled), () => { });
+        this._monitorWanted = Boolean(enabled);
+        if (this._daemonProxy)
+            this._daemonProxy.SetMonitorRemote(this._monitorWanted, () => { });
     }
 
     restartDaemon() {
-        if (this._proxy)
-            this._proxy.RestartDaemonRemote(() => { });
+        if (this._restartTimerId) {
+            GLib.Source.remove(this._restartTimerId);
+            this._restartTimerId = 0;
+        }
+        this._emitStatus({
+            ok: false,
+            error: 'restarting',
+            message: 'Restarting touchpad helper daemon...',
+        });
+        const startNew = () => {
+            this._restartTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                this._restartTimerId = 0;
+                if (this._watchId) {
+                    _startDaemonService(() => {
+                        if (this._watchId)
+                            this._ensureDaemonProxy();
+                    });
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        if (this._daemonProxy) {
+            const oldProxy = this._daemonProxy;
+            this._disconnectDaemonProxy();
+            oldProxy.QuitRemote(() => startNew());
+        } else {
+            startNew();
+        }
     }
 
     startRecording() {
-        if (this._proxy)
-            this._proxy.StartRecordingRemote(() => { });
+        if (this._daemonProxy)
+            this._daemonProxy.StartRecordingRemote(15, () => { });
     }
 
     cancelRecording() {
-        if (this._proxy)
-            this._proxy.CancelRecordingRemote(() => { });
+        if (this._daemonProxy)
+            this._daemonProxy.CancelRecordingRemote(() => { });
     }
 
     normalizeStroke(points, callback) {
-        if (!this._proxy)
+        if (!this._daemonProxy)
             return;
         const reqId = `norm_${++this._normalizeSeq}`;
         this._normalizeCallbacks.set(reqId, callback);
-        this._proxy.NormalizeStrokeRemote(reqId, JSON.stringify(points), () => { });
+        this._daemonProxy.NormalizeStrokeRemote(reqId, JSON.stringify(points), () => { });
     }
 
     testAction(action) {
-        if (this._proxy)
-            this._proxy.TestActionRemote(JSON.stringify(action), () => { });
+        if (this._extProxy)
+            this._extProxy.TestActionRemote(JSON.stringify(action), () => { });
     }
 
     onStatus(fn) {
@@ -172,18 +313,27 @@ export class ExtensionBridge {
     }
 
     destroy() {
+        if (this._restartTimerId) {
+            GLib.Source.remove(this._restartTimerId);
+            this._restartTimerId = 0;
+        }
+        if (this._watchId) {
+            Gio.bus_unwatch_name(this._watchId);
+            this._watchId = 0;
+        }
         this.setMonitor(false);
         this.cancelRecording();
-        if (this._proxy) {
-            for (const id of this._sigIds)
-                this._proxy.disconnectSignal(id);
+        this._disconnectDaemonProxy();
+        if (this._extProxy) {
+            for (const id of this._extSigIds)
+                this._extProxy.disconnectSignal(id);
         }
-        this._sigIds = [];
+        this._extSigIds = [];
         this._statusListeners.clear();
         this._posListeners.clear();
         this._eventListeners.clear();
         this._recListeners.clear();
         this._normalizeCallbacks.clear();
-        this._proxy = null;
+        this._extProxy = null;
     }
 }

@@ -1,0 +1,34 @@
+# Maintainer: gnpaone
+pkgname=touchpad-gesture-macros-daemon
+pkgver=1.0.0
+pkgrel=0
+pkgdesc="Linux evdev/uinput Session D-Bus daemon for Touchpad Gesture Macros"
+url="https://github.com/gnpaone/touchpad-gesture-macros"
+arch="x86_64 aarch64"
+license="GPL-3.0-or-later"
+makedepends="cargo cargo-auditable glib-dev pkgconf"
+source="$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+builddir="$srcdir/touchpad-gesture-macros-$pkgver"
+
+prepare() {
+	default_prepare
+	cargo fetch --target="$CTARGET" --locked
+}
+
+build() {
+	cargo auditable build --release --frozen --bin "$pkgname"
+}
+
+check() {
+	cargo test --frozen --bin "$pkgname"
+}
+
+package() {
+	install -Dm755 "target/release/$pkgname" \
+		"$pkgdir/usr/bin/$pkgname"
+	install -Dm644 packaging/dbus/io.github.gnpaone.TouchpadGestureMacrosDaemon.service \
+		"$pkgdir/usr/share/dbus-1/services/io.github.gnpaone.TouchpadGestureMacrosDaemon.service"
+	install -Dm644 packaging/systemd/touchpad-gesture-macros-daemon.service \
+		"$pkgdir/usr/lib/systemd/user/touchpad-gesture-macros-daemon.service"
+	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
