@@ -1,0 +1,126 @@
+name: Trigger Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Release type"
+        required: true
+        type: choice
+        options:
+          - extension
+          - daemon
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latesttag.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      event_type: ${{ steps.config.outputs.event_type }}
+      title_prefix: ${{ steps.config.outputs.title_prefix }}
+    steps:
+      - name: Configure target settings
+        id: config
+        run: |
+          if [[ "${{ inputs.target }}" == "daemon" ]]; then
+            echo "regex=^v\\d+\\.\\d+\\.\\d+$" >> "$GITHUB_OUTPUT"
+            echo "event_type=release-daemon" >> "$GITHUB_OUTPUT"
+            echo "title_prefix=Daemon" >> "$GITHUB_OUTPUT"
+          else
+            echo "regex=^v\\d+\\.\\d+$" >> "$GITHUB_OUTPUT"
+            echo "event_type=release-extension" >> "$GITHUB_OUTPUT"
+            echo "title_prefix=Extension" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Find latest tag of source repo
+        uses: oprypin/find-latest-tag@v1
+        id: latesttag
+        with:
+          repository: ${{ github.repository }}
+          regex: ${{ steps.config.outputs.regex }}
+          releases-only: false
+
+      - name: Extract version from tag
+        id: meta
+        run: |
+          TAG="${{ steps.latesttag.outputs.tag }}"
+          if [[ -z "$TAG" ]]; then
+            echo "::error::No matching tag found for target '${{ inputs.target }}' (regex: ${{ steps.config.outputs.regex }})"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Found latest tag: ${TAG} (version: ${TAG#v})"
+
+  release:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+
+      - name: Verify tag matches component version
+        run: |
+          EXPECTED="${{ needs.check.outputs.version }}"
+          if [[ "${{ inputs.target }}" == "daemon" ]]; then
+            ACTUAL="$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")"
+            if [[ "$EXPECTED" != "$ACTUAL" ]]; then
+              echo "::error::Tag ${{ needs.check.outputs.tag }} does not match Cargo.toml version (${ACTUAL})"
+              exit 1
+            fi
+          else
+            ACTUAL="$(python3 -c "import json; print(json.load(open('metadata.json'))['version-name'])")"
+            if [[ "$EXPECTED" != "$ACTUAL" ]]; then
+              echo "::error::Tag ${{ needs.check.outputs.tag }} does not match metadata.json version-name (${ACTUAL})"
+              exit 1
+            fi
+          fi
+
+      - name: Extract release notes from CHANGELOG.md
+        id: changelog
+        run: |
+          VER="${{ needs.check.outputs.version }}"
+          if [ -f CHANGELOG.md ] && grep -q "^## \[${VER}\]" CHANGELOG.md; then
+            awk "/^## \[${VER}\]/ {flag=1; next} /^## \[/ {flag=0} flag" CHANGELOG.md > raw.txt
+            sed -i 's/^[ \t]*//' raw.txt
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "notes<<EOF"
+              cat raw.txt
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release (CHANGELOG notes)
+        id: create_rel_notes
+        if: steps.changelog.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.check.outputs.tag }}
+          name: "${{ needs.check.outputs.title_prefix }} ${{ needs.check.outputs.tag }}"
+          body: ${{ steps.changelog.outputs.notes }}
+
+      - name: Create GitHub Release (generated notes)
+        id: create_rel_gen
+        if: steps.changelog.outputs.has_notes != 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.check.outputs.tag }}
+          name: "${{ needs.check.outputs.title_prefix }} ${{ needs.check.outputs.tag }}"
+          generate_release_notes: true
+
+      - name: Trigger release event
+        if: |
+          (steps.changelog.outputs.has_notes == 'true' && steps.create_rel_notes.outcome == 'success') ||
+          (steps.changelog.outputs.has_notes != 'true' && steps.create_rel_gen.outcome == 'success')
+        uses: peter-evans/repository-dispatch@v4
+        with:
+          event-type: ${{ needs.check.outputs.event_type }}
+          client-payload: '{"tag": "${{ needs.check.outputs.tag }}", "version": "${{ needs.check.outputs.version }}"}'

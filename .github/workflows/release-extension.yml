@@ -1,45 +1,55 @@
 name: Release Extension
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
+  repository_dispatch:
+    types: [release-extension]
+
+permissions:
+  contents: read
 
 jobs:
-  check-tag:
+  find-latest-tag:
+    name: Find Latest Tag
     runs-on: ubuntu-latest
     outputs:
-      run_release: ${{ steps.check.outputs.run_release }}
+      tag: ${{ steps.get-tag.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
-      - name: Match extension tag format (vX.Y)
-        id: check
+      - name: Find latest tag
+        id: get-tag
+        uses: oprypin/find-latest-tag@v1
+        with:
+          repository: ${{ github.repository }}
+          regex: '^v\d+\.\d+$'
+          releases-only: true
+
+      - name: Extract version
+        id: meta
         run: |
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            echo "run_release=true" >> "$GITHUB_OUTPUT"
-          elif [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+$ ]]; then
-            echo "run_release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping extension release for tag: ${GITHUB_REF_NAME}"
-            echo "run_release=false" >> "$GITHUB_OUTPUT"
+          TAG="${{ github.event.client_payload.tag || steps.get-tag.outputs.tag }}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid or missing extension tag: ${TAG} (expected vX.Y)"
+            exit 1
           fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: check-tag
-    if: needs.check-tag.outputs.run_release == 'true'
+    needs: find-latest-tag
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
 
       - name: Verify tag matches metadata.json version-name
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          EXPECTED="${GITHUB_REF_NAME#v}"
-          ACTUAL=$(python3 -c "import json; print(json.load(open('metadata.json'))['version-name'])")
+          EXPECTED="${{ needs.find-latest-tag.outputs.version }}"
+          ACTUAL="$(python3 -c "import json; print(json.load(open('metadata.json'))['version-name'])")"
           if [[ "$EXPECTED" != "$ACTUAL" ]]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match metadata.json version-name (${ACTUAL})"
+            echo "::error::Tag v${EXPECTED} does not match metadata.json version-name (${ACTUAL})"
             exit 1
           fi
 
@@ -80,7 +90,6 @@ jobs:
           retention-days: 7
 
       - name: Upload to extensions.gnome.org
-        if: startsWith(github.ref, 'refs/tags/')
         uses: murar8/gnome-extensions-action@0.1.1
         with:
           source-dir: .
@@ -93,9 +102,8 @@ jobs:
           password: ${{ secrets.EGO_PASSWORD }}
           accept-tos: true
 
-  github-release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [check-tag, build]
+  upload-release-assets:
+    needs: [find-latest-tag, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,9 +114,8 @@ jobs:
         with:
           name: extension-zip
 
-      - name: Create GitHub Release
+      - name: Attach extension zip to GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          name: "Extension ${{ github.ref_name }}"
+          tag_name: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
           files: "*.shell-extension.zip"
-          generate_release_notes: true

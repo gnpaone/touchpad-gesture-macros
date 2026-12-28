@@ -1,9 +1,6 @@
 name: Release Daemon
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,6 +8,8 @@ on:
         required: true
         type: boolean
         default: false
+  repository_dispatch:
+    types: [release-daemon]
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,30 +18,33 @@ permissions:
   contents: read
 
 jobs:
-  check-tag:
+  find-latest-tag:
+    name: Find Latest Tag
     runs-on: ubuntu-latest
     outputs:
-      run_release: ${{ steps.check.outputs.run_release }}
-      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.get-tag.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
-      - name: Match daemon tag format (vX.Y.Z)
-        id: check
+      - name: Find latest tag
+        id: get-tag
+        uses: oprypin/find-latest-tag@v1
+        with:
+          repository: ${{ github.repository }}
+          regex: '^v\d+\.\d+\.\d+$'
+          releases-only: true
+
+      - name: Extract version
+        id: meta
         run: |
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            echo "run_release=true" >> "$GITHUB_OUTPUT"
-            echo "version=0.0.0" >> "$GITHUB_OUTPUT"
-          elif [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "run_release=true" >> "$GITHUB_OUTPUT"
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping daemon release for tag: ${GITHUB_REF_NAME}"
-            echo "run_release=false" >> "$GITHUB_OUTPUT"
-            echo "version=" >> "$GITHUB_OUTPUT"
+          TAG="${{ github.event.client_payload.tag || steps.get-tag.outputs.tag }}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid or missing daemon tag: ${TAG} (expected vX.Y.Z)"
+            exit 1
           fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: check-tag
-    if: needs.check-tag.outputs.run_release == 'true'
+    needs: find-latest-tag
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +58,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
 
       - name: Install GLib development headers
         run: |
@@ -73,12 +77,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Verify tag matches Cargo.toml version
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          EXPECTED="${{ needs.check-tag.outputs.version }}"
+          EXPECTED="${{ needs.find-latest-tag.outputs.version }}"
           ACTUAL="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
           if [[ "$EXPECTED" != "$ACTUAL" ]]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version (${ACTUAL})"
+            echo "::error::Tag v${EXPECTED} does not match Cargo.toml version (${ACTUAL})"
             exit 1
           fi
 
@@ -97,7 +100,7 @@ jobs:
       - name: Build .deb package with nFPM
         uses: goreleaser/nfpm-action@v3
         env:
-          VERSION: ${{ needs.check-tag.outputs.version }}
+          VERSION: ${{ needs.find-latest-tag.outputs.version }}
           ARCH: ${{ matrix.arch }}
         with:
           file: packaging/nfpm/nfpm.yaml
@@ -107,7 +110,7 @@ jobs:
       - name: Build .rpm package with nFPM
         uses: goreleaser/nfpm-action@v3
         env:
-          VERSION: ${{ needs.check-tag.outputs.version }}
+          VERSION: ${{ needs.find-latest-tag.outputs.version }}
           ARCH: ${{ matrix.arch }}
         with:
           file: packaging/nfpm/nfpm.yaml
@@ -117,7 +120,7 @@ jobs:
       - name: Package standalone tarball
         run: |
           mkdir -p dist/tar
-          tar -czf "dist/tar/touchpad-gesture-macros-daemon-${{ needs.check-tag.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
+          tar -czf "dist/tar/touchpad-gesture-macros-daemon-${{ needs.find-latest-tag.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
             --transform 's|.*/||' \
             target/release/touchpad-gesture-macros-daemon \
             LICENSE \
@@ -136,13 +139,14 @@ jobs:
           retention-days: 7
 
   publish-crates:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-    needs: [check-tag, build]
+    needs: [find-latest-tag, build]
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
 
       - name: Install GLib development headers
         run: |
@@ -161,22 +165,18 @@ jobs:
         run: cargo publish -p touchpad-gesture-macros-daemon --dry-run
 
       - name: Publish to crates.io
-        if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        if: ${{ github.event_name == 'repository_dispatch' || !inputs.dry_run }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
         run: cargo publish -p touchpad-gesture-macros-daemon
 
-  github-release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [check-tag, build]
+  upload-release-assets:
+    needs: [find-latest-tag, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Download package artifacts
         uses: actions/download-artifact@v8
         with:
@@ -184,37 +184,8 @@ jobs:
           merge-multiple: true
           path: release-assets/
 
-      - name: Extract Release Notes from CHANGELOG.md
-        id: notes
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v ver="$version" '
-            $0 ~ "^## \\[" ver "\\]" { found=1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ -s release-notes.md ]; then
-            echo "has_notes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_notes=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create GitHub Release (CHANGELOG notes)
-        if: steps.notes.outputs.has_notes == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "${{ github.ref_name }}" \
-            release-assets/* \
-            --title "Daemon ${{ github.ref_name }}" \
-            --notes-file release-notes.md
-
-      - name: Create GitHub Release (Generated Notes)
-        if: steps.notes.outputs.has_notes != 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "${{ github.ref_name }}" \
-            release-assets/* \
-            --title "Daemon ${{ github.ref_name }}" \
-            --generate-notes
+      - name: Attach daemon packages to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.client_payload.tag || needs.find-latest-tag.outputs.tag }}
+          files: release-assets/*
