@@ -347,7 +347,7 @@ export function buildOverviewPage({
                     statusRow.title = 'Permission required for /dev/input';
                 else
                     statusRow.title = 'Touchpad helper not connected';
-                statusRow.subtitle = (status && status.message) || 'Install touchpad-gesture-macros-daemon (cargo/AUR/deb/rpm) and run install-service.';
+                statusRow.subtitle = (status && status.message) || 'See https://github.com/gnpaone/touchpad-gesture-macros/blob/master/README.md#setup';
             }
         }),
         bridge.onTouchPosition(pos => touchpadMap.setFingerState(pos)),

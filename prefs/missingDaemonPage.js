@@ -1,34 +1,10 @@
 import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 import { checkDaemonAvailable } from './bridge.js';
 
-const SETUP_STEPS = [
-    {
-        title: 'Arch / Manjaro / EndeavourOS (AUR)',
-        cmd: 'yay -S touchpad-gesture-macros-daemon',
-    },
-    {
-        title: 'Debian / Ubuntu / Pop!_OS (.deb from Releases)',
-        cmd: 'sudo apt install ./touchpad-gesture-macros-daemon_*.deb',
-    },
-    {
-        title: 'Fedora / openSUSE (.rpm from Releases)',
-        cmd: 'sudo dnf install ./touchpad-gesture-macros-daemon-*.rpm',
-    },
-    {
-        title: 'Any distro via Cargo (crates.io)',
-        cmd: 'cargo install touchpad-gesture-macros-daemon',
-    },
-    {
-        title: 'Register D-Bus service (cargo installs only)',
-        cmd: 'touchpad-gesture-macros-daemon install-service',
-    },
-    {
-        title: 'Ensure input group access (then re-login)',
-        cmd: 'sudo usermod -aG input "$USER"',
-    },
-];
+const SETUP_URL = 'https://github.com/gnpaone/touchpad-gesture-macros/blob/master/README.md#setup';
 
 export function buildMissingDaemonPage({ isClosed, onAvailable }) {
     const page = new Adw.PreferencesPage({
@@ -40,30 +16,41 @@ export function buildMissingDaemonPage({ isClosed, onAvailable }) {
     const statusPage = new Adw.StatusPage({
         icon_name: 'dialog-warning-symbolic',
         title: 'Daemon Not Found',
-        description: 'This extension talks over Session D-Bus to touchpad-gesture-macros-daemon (installed separately via cargo, AUR, .deb/.rpm, or Nix). Complete the steps below, then click Check Again.',
+        description: 'This extension requires touchpad-gesture-macros-daemon running over Session D-Bus. Follow the setup guide on GitHub, then click Check Again.',
         vexpand: false,
     });
-    const recheckBtn = new Gtk.Button({
-        label: 'Check Again',
+
+    const btnBox = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 12,
         halign: Gtk.Align.CENTER,
+    });
+
+    const guideBtn = new Gtk.Button({
+        label: 'Open Setup Guide',
         css_classes: ['suggested-action', 'pill'],
     });
-    statusPage.set_child(recheckBtn);
+    guideBtn.connect('clicked', () => {
+        Gio.AppInfo.launch_default_for_uri(SETUP_URL, null);
+    });
+
+    const recheckBtn = new Gtk.Button({
+        label: 'Check Again',
+        css_classes: ['pill'],
+    });
+    btnBox.append(guideBtn);
+    btnBox.append(recheckBtn);
+    statusPage.set_child(btnBox);
     statusGroup.add(statusPage);
     page.add(statusGroup);
 
-    const cmdGroup = new Adw.PreferencesGroup({
-        title: 'Setup Commands',
-        description: 'Select any command below to copy it:',
-    });
-    for (const item of SETUP_STEPS) {
-        cmdGroup.add(new Adw.ActionRow({
-            title: item.title,
-            subtitle: item.cmd,
-            subtitle_selectable: true,
-        }));
-    }
-    page.add(cmdGroup);
+    const linkGroup = new Adw.PreferencesGroup();
+    linkGroup.add(new Adw.ActionRow({
+        title: 'Setup Instructions',
+        subtitle: SETUP_URL,
+        subtitle_selectable: true,
+    }));
+    page.add(linkGroup);
 
     recheckBtn.connect('clicked', () => {
         recheckBtn.sensitive = false;
