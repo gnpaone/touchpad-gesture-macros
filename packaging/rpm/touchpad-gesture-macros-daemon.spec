@@ -23,7 +23,7 @@ the Touchpad Gesture Macros GNOME Shell extension.
 %autosetup -n touchpad-gesture-macros-%{version}
 
 %build
-cargo build --release --locked --bin %{name}
+CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked --bin %{name}
 
 %check
 cargo test --locked --bin %{name}
