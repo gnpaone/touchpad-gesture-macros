@@ -155,7 +155,7 @@ sudo usermod -aG input "$USER"
 
 ### 3. Install the GNOME Extension
 
-[![Get it on GNOME Extensions](https://img.shields.io/badge/Get%20it%20on-GNOME%20Extensions-4A86CF?logo=gnome&logoColor=white)]() [![Gnome Extensions Version](https://img.shields.io/gnome-extensions/v/touchpad-gesture-macros%40gnpaone.github.io)]() [![Gnome Extensions Downloads](https://img.shields.io/gnome-extensions/dt/touchpad-gesture-macros%40gnpaone.github.io)]()
+[![Get it on GNOME Extensions](https://img.shields.io/badge/Get%20it%20on-GNOME%20Extensions-4A86CF?logo=gnome&logoColor=white)](https://extensions.gnome.org/extension/12524/touchpad-gesture-macros) [![Gnome Extensions Version](https://img.shields.io/gnome-extensions/v/touchpad-gesture-macros%40gnpaone.github.io)](https://extensions.gnome.org/extension/12524/touchpad-gesture-macros) [![Gnome Extensions Downloads](https://img.shields.io/gnome-extensions/dt/touchpad-gesture-macros%40gnpaone.github.io)](https://extensions.gnome.org/extension/12524/touchpad-gesture-macros)
 
 **Or from source with Make:**
 
